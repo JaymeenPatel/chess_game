@@ -1,6 +1,10 @@
 # 3D Python Chess (Streamlit)
 
-A clean, touch-friendly 3D chess web app built with **Python**, **Streamlit**, and **`python-chess`**. Includes a 3D landing page, **1v1 pass & play**, and a **vs Bot** mode, working smoothly on both touch screens and desktop browsers.
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://jaymeenpatel-chess-game-main-pjvpvb.streamlit.app/)
+
+**Live demo:** https://jaymeenpatel-chess-game-main-pjvpvb.streamlit.app/
+
+A clean, touch-friendly 3D chess web app built with **Python**, **Streamlit**, and **`python-chess`**. Includes **1v1 pass & play** and **vs Bot** mode, working smoothly on both touch screens and desktop browsers.
 
 ## Features
 
