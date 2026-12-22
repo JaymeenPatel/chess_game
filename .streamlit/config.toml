@@ -1,0 +1,20 @@
+[theme]
+baseRadius = "10px"
+buttonRadius = "10px"
+paddingTop = "1.5rem"
+paddingBottom = "2rem"
+showSidebarBorder = false
+
+[theme.light]
+primaryColor = "#9a3412"
+backgroundColor = "#faf8f5"
+secondaryBackgroundColor = "#f1ece4"
+textColor = "#1f1b16"
+borderColor = "#ddd4c7"
+
+[theme.dark]
+primaryColor = "#c2410c"
+backgroundColor = "#171412"
+secondaryBackgroundColor = "#241f1b"
+textColor = "#f5f0e8"
+borderColor = "#3a322b"
