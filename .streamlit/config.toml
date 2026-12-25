@@ -1,8 +1,8 @@
 [theme]
 baseRadius = "10px"
 buttonRadius = "10px"
-paddingTop = "1.5rem"
-paddingBottom = "2rem"
+paddingTop = "1rem"
+paddingBottom = "1.5rem"
 showSidebarBorder = false
 
 [theme.light]

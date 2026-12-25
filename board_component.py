@@ -272,6 +272,10 @@ _CSS = """
   box-shadow: inset 0 0 0 4px rgba(245, 158, 11, 0.92);
 }
 
+.square.hint-move {
+  box-shadow: inset 0 0 0 4px rgba(56, 189, 248, 0.95);
+}
+
 .square.in-check::before {
   content: "";
   position: absolute;
@@ -418,6 +422,28 @@ const PROMO_PIECES = [
 
 const instances = new WeakMap();
 let threePromise = null;
+let audioCtx = null;
+
+function playMoveSound(isCapture) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = isCapture ? "triangle" : "sine";
+    osc.frequency.setValueAtTime(isCapture ? 240 : 170, now);
+    osc.frequency.exponentialRampToValueAtTime(isCapture ? 75 : 55, now + 0.065);
+    gain.gain.setValueAtTime(isCapture ? 0.22 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  } catch (_) {}
+}
 
 function loadThree() {
   if (!threePromise) {
@@ -771,6 +797,8 @@ export default function (component) {
     );
     const lastFrom = data.last_move ? data.last_move.from : null;
     const lastTo = data.last_move ? data.last_move.to : null;
+    const hintFrom = data.hint_move ? data.hint_move.from : null;
+    const hintTo = data.hint_move ? data.hint_move.to : null;
 
     grid.replaceChildren();
     for (let row = 0; row < 8; row++) {
@@ -790,6 +818,7 @@ export default function (component) {
         cell.className = `square ${isLight ? "light" : "dark"}`;
         cell.dataset.sq = sq;
         if (sq === lastFrom || sq === lastTo) cell.classList.add("last-move");
+        if (sq === hintFrom || sq === hintTo) cell.classList.add("hint-move");
         if (sq === state.selected) cell.classList.add("selected");
         if (sq === data.check_sq) cell.classList.add("in-check");
         if (canPick) cell.classList.add("draggable");
@@ -1072,6 +1101,10 @@ export default function (component) {
           addSquareHighlight(d.last_move.from, 0xfacc15, 0.28);
           addSquareHighlight(d.last_move.to, 0xfacc15, 0.36);
         }
+        if (d.hint_move) {
+          addSquareHighlight(d.hint_move.from, 0x38bdf8, 0.45, 0.011);
+          addSquareHighlight(d.hint_move.to, 0x38bdf8, 0.52, 0.011);
+        }
         if (d.check_sq) {
           addSquareHighlight(d.check_sq, 0xef4444, 0.52, 0.012);
         }
@@ -1301,7 +1334,11 @@ export default function (component) {
       };
     }
 
-    state.gl.sync(data, state.lastAnimatedFen !== data.fen);
+    const fenChanged = state.lastAnimatedFen !== data.fen;
+    if (fenChanged && data.last_move && data.sound_enabled) {
+      playMoveSound(Boolean(data.was_capture));
+    }
+    state.gl.sync(data, fenChanged);
     state.lastAnimatedFen = data.fen;
     renderPromo();
   });
@@ -1353,6 +1390,8 @@ def _serialize_board(
     theme: str,
     is_3d: bool,
     board_size: int,
+    hint_move: dict[str, str] | None = None,
+    sound_enabled: bool = True,
 ) -> dict[str, Any]:
     squares = {
         chess.square_name(sq): piece.symbol()
@@ -1371,12 +1410,16 @@ def _serialize_board(
             promotion_moves.add(src + dst)
 
     last_move = None
+    was_capture = False
     if board.move_stack:
         peek = board.peek()
         last_move = {
             "from": chess.square_name(peek.from_square),
             "to": chess.square_name(peek.to_square),
         }
+        board.pop()
+        was_capture = board.is_capture(peek)
+        board.push(peek)
 
     check_sq = None
     if board.is_check():
@@ -1398,6 +1441,9 @@ def _serialize_board(
         "is_3d": is_3d,
         "board_size": board_size,
         "last_move": last_move,
+        "was_capture": was_capture,
+        "hint_move": hint_move,
+        "sound_enabled": sound_enabled,
         "check_sq": check_sq,
         "game_over": board.is_game_over(),
         "theme": BOARD_THEMES.get(theme, BOARD_THEMES["Studio wood"]),
@@ -1413,6 +1459,8 @@ def render_chess_board(
     theme: str = "Studio wood",
     is_3d: bool = True,
     board_size: int = 540,
+    hint_move: dict[str, str] | None = None,
+    sound_enabled: bool = True,
     key: str = "chess_board",
     on_move_change: Callable[[], None] | None = None,
 ) -> Any:
@@ -1425,6 +1473,8 @@ def render_chess_board(
             theme=theme,
             is_3d=is_3d,
             board_size=board_size,
+            hint_move=hint_move,
+            sound_enabled=sound_enabled,
         ),
         on_move_change=on_move_change if on_move_change else (lambda: None),
         width="stretch",
