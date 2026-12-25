@@ -95,6 +95,7 @@ def init_state() -> None:
         "white_time": 300.0,
         "black_time": 300.0,
         "last_tick": time.monotonic(),
+        "timeout_announced": False,
         "hint_move": None,
         "error_msg": "",
     }
@@ -149,6 +150,7 @@ def reset_clocks() -> None:
     st.session_state.white_time = float(seconds)
     st.session_state.black_time = float(seconds)
     st.session_state.last_tick = time.monotonic()
+    st.session_state.timeout_announced = False
 
 
 def play_bot_move() -> None:
@@ -388,14 +390,38 @@ def render_player_bar(
 
 
 @st.fragment(run_every=1)
-def render_live_clock_strip() -> None:
-    """Tick the active clock every second without re-rendering the 3D board."""
+def render_live_player_bar(is_white: bool) -> None:
+    """Render a player bar whose clock ticks live every second when timed."""
     update_clock()
-    if TIME_CONTROLS.get(st.session_state.time_control) is None:
-        return
-    w_str = format_clock(st.session_state.white_time)
-    b_str = format_clock(st.session_state.black_time)
-    st.caption(f"⏱ Clocks — White: **{w_str}** · Black: **{b_str}**")
+    board: chess.Board = st.session_state.board
+    if is_timed_out() and not st.session_state.timeout_announced:
+        st.session_state.timeout_announced = True
+        st.rerun()
+
+    white_captures, black_captures, advantage = get_captured_pieces(board)
+    is_timed = TIME_CONTROLS.get(st.session_state.time_control) is not None
+    game_active = not board.is_game_over() and not is_timed_out()
+
+    if is_white:
+        clock_text = "∞" if not is_timed else format_clock(st.session_state.white_time)
+        render_player_bar(
+            name=st.session_state.white_name,
+            is_white=True,
+            captures=white_captures,
+            advantage=max(0, advantage),
+            is_active=game_active and board.turn == chess.WHITE,
+            clock_text=clock_text,
+        )
+    else:
+        clock_text = "∞" if not is_timed else format_clock(st.session_state.black_time)
+        render_player_bar(
+            name=st.session_state.black_name,
+            is_white=False,
+            captures=black_captures,
+            advantage=max(0, -advantage),
+            is_active=game_active and board.turn == chess.BLACK,
+            clock_text=clock_text,
+        )
 
 
 def render_status(board: chess.Board) -> None:
@@ -639,41 +665,8 @@ with panel_col:
         )
 
 with board_col:
-    if TIME_CONTROLS.get(st.session_state.time_control) is not None:
-        render_live_clock_strip()
-
-    white_captures, black_captures, advantage = get_captured_pieces(board)
-    w_clock = (
-        "∞"
-        if TIME_CONTROLS.get(st.session_state.time_control) is None
-        else format_clock(st.session_state.white_time)
-    )
-    b_clock = (
-        "∞"
-        if TIME_CONTROLS.get(st.session_state.time_control) is None
-        else format_clock(st.session_state.black_time)
-    )
-    game_active = not board.is_game_over() and not is_timed_out()
-
     top_is_white = st.session_state.flipped
-    if top_is_white:
-        render_player_bar(
-            name=st.session_state.white_name,
-            is_white=True,
-            captures=white_captures,
-            advantage=max(0, advantage),
-            is_active=game_active and board.turn == chess.WHITE,
-            clock_text=w_clock,
-        )
-    else:
-        render_player_bar(
-            name=st.session_state.black_name,
-            is_white=False,
-            captures=black_captures,
-            advantage=max(0, -advantage),
-            is_active=game_active and board.turn == chess.BLACK,
-            clock_text=b_clock,
-        )
+    render_live_player_bar(is_white=top_is_white)
 
     render_chess_board(
         board,
@@ -687,24 +680,7 @@ with board_col:
         on_move_change=handle_board_move,
     )
 
-    if top_is_white:
-        render_player_bar(
-            name=st.session_state.black_name,
-            is_white=False,
-            captures=black_captures,
-            advantage=max(0, -advantage),
-            is_active=game_active and board.turn == chess.BLACK,
-            clock_text=b_clock,
-        )
-    else:
-        render_player_bar(
-            name=st.session_state.white_name,
-            is_white=True,
-            captures=white_captures,
-            advantage=max(0, advantage),
-            is_active=game_active and board.turn == chess.WHITE,
-            clock_text=w_clock,
-        )
+    render_live_player_bar(is_white=not top_is_white)
 
     if st.session_state.error_msg:
         st.error(st.session_state.error_msg, icon=":material/error:")
