@@ -452,13 +452,6 @@ function playMoveSound(isCapture) {
   } catch (_) {}
 }
 
-function loadThree() {
-  if (!threePromise) {
-    threePromise = import("https://esm.sh/three@0.170.0").catch(() => null);
-  }
-  return threePromise;
-}
-
 function getState(parentElement) {
   let s = instances.get(parentElement);
   if (!s) {
