@@ -422,7 +422,6 @@ const PROMO_PIECES = [
 
 const instances = new WeakMap();
 let threePromise = null;
-let roomEnvPromise = null;
 let audioCtx = null;
 
 function loadThree() {
@@ -430,15 +429,6 @@ function loadThree() {
     threePromise = import("https://esm.sh/three@0.170.0").catch(() => null);
   }
   return threePromise;
-}
-
-function loadRoomEnv() {
-  if (!roomEnvPromise) {
-    roomEnvPromise = import(
-      "https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js"
-    ).catch(() => null);
-  }
-  return roomEnvPromise;
 }
 
 function playMoveSound(isCapture) {
@@ -928,35 +918,32 @@ export default function (component) {
   }
 
   // -------------------------------------------------------------------------
-  // Real Three.js 3D WebGL Renderer
+  // Real Three.js 3D WebGL Renderer (show 2D immediately while Three.js loads)
   // -------------------------------------------------------------------------
-  Promise.all([loadThree(), loadRoomEnv()]).then(([THREE, RoomEnvMod]) => {
+  if (!state.gl) {
+    render2D();
+  }
+
+  loadThree().then((THREE) => {
     if (!THREE) {
       render2D();
       return;
     }
 
-    webglShell.hidden = false;
-    boardFrame.hidden = true;
+    try {
+      webglShell.hidden = false;
+      boardFrame.hidden = true;
 
-    if (!state.gl) {
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      if (!state.gl) {
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
 
-      const scene = new THREE.Scene();
-      if (RoomEnvMod && RoomEnvMod.RoomEnvironment) {
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        scene.environment = pmrem.fromScene(
-          new RoomEnvMod.RoomEnvironment(),
-          0.04
-        ).texture;
-        scene.environmentIntensity = 0.48;
-      }
-      const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
 
       // Top-left moody studio lighting matching studio wood photography.
       scene.add(new THREE.HemisphereLight(0xfff4e6, 0x161618, 0.72));
@@ -1416,13 +1403,21 @@ export default function (component) {
       };
     }
 
-    const fenChanged = state.lastAnimatedFen !== data.fen;
-    if (fenChanged && data.last_move && data.sound_enabled) {
-      playMoveSound(Boolean(data.was_capture));
+      const fenChanged = state.lastAnimatedFen !== data.fen;
+      if (fenChanged && data.last_move && data.sound_enabled) {
+        playMoveSound(Boolean(data.was_capture));
+      }
+      state.gl.sync(data, fenChanged);
+      state.lastAnimatedFen = data.fen;
+      renderPromo();
+    } catch (err) {
+      console.error("3D board fallback:", err);
+      if (state.gl) {
+        state.gl.dispose();
+        state.gl = null;
+      }
+      render2D();
     }
-    state.gl.sync(data, fenChanged);
-    state.lastAnimatedFen = data.fen;
-    renderPromo();
   });
 
   return () => {
