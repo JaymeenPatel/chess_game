@@ -422,7 +422,24 @@ const PROMO_PIECES = [
 
 const instances = new WeakMap();
 let threePromise = null;
+let roomEnvPromise = null;
 let audioCtx = null;
+
+function loadThree() {
+  if (!threePromise) {
+    threePromise = import("https://esm.sh/three@0.170.0").catch(() => null);
+  }
+  return threePromise;
+}
+
+function loadRoomEnv() {
+  if (!roomEnvPromise) {
+    roomEnvPromise = import(
+      "https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js"
+    ).catch(() => null);
+  }
+  return roomEnvPromise;
+}
 
 function playMoveSound(isCapture) {
   try {
@@ -580,75 +597,98 @@ function createCoordTexture(THREE, bgHex, label, flipText) {
   return tex;
 }
 
-// Build sculpted 3D Staunton piece geometry using LatheGeometry + toppers.
+// Build sculpted, high-detail 3D Staunton piece geometries.
 function buildPieceGeometries(THREE) {
   const makeLathe = (pts) => {
     const v = pts.map(([r, y]) => new THREE.Vector2(r, y));
-    return new THREE.LatheGeometry(v, 28);
+    return new THREE.LatheGeometry(v, 48);
   };
 
+  const feltGeo = new THREE.CylinderGeometry(0.325, 0.33, 0.015, 32);
+
   const pawnGeo = makeLathe([
-    [0.0, 0.0], [0.32, 0.0], [0.33, 0.07], [0.27, 0.13], [0.29, 0.17],
-    [0.19, 0.23], [0.13, 0.44], [0.11, 0.60], [0.20, 0.64], [0.12, 0.69],
-    [0.17, 0.80], [0.14, 0.91], [0.0, 0.94],
+    [0.0, 0.01], [0.31, 0.01], [0.325, 0.05], [0.315, 0.09], [0.25, 0.13],
+    [0.27, 0.165], [0.24, 0.20], [0.16, 0.27], [0.115, 0.45], [0.10, 0.58],
+    [0.205, 0.625], [0.19, 0.655], [0.11, 0.69], [0.165, 0.78],
+    [0.175, 0.85], [0.135, 0.92], [0.07, 0.955], [0.0, 0.965],
   ]);
 
   const rookBase = makeLathe([
-    [0.0, 0.0], [0.34, 0.0], [0.35, 0.08], [0.28, 0.15], [0.30, 0.20],
-    [0.21, 0.28], [0.18, 0.72], [0.25, 0.80], [0.25, 0.96], [0.16, 0.96],
-    [0.16, 0.88], [0.0, 0.88],
+    [0.0, 0.01], [0.34, 0.01], [0.355, 0.06], [0.34, 0.10], [0.27, 0.145],
+    [0.295, 0.185], [0.22, 0.25], [0.185, 0.48], [0.17, 0.72],
+    [0.24, 0.78], [0.255, 0.82], [0.255, 0.96], [0.165, 0.96],
+    [0.165, 0.87], [0.0, 0.87],
   ]);
 
   const bishopBase = makeLathe([
-    [0.0, 0.0], [0.34, 0.0], [0.35, 0.08], [0.28, 0.15], [0.30, 0.20],
-    [0.19, 0.28], [0.13, 0.62], [0.22, 0.68], [0.14, 0.74], [0.21, 0.92],
-    [0.15, 1.10], [0.06, 1.18], [0.07, 1.24], [0.0, 1.27],
+    [0.0, 0.01], [0.335, 0.01], [0.35, 0.06], [0.335, 0.10], [0.265, 0.145],
+    [0.29, 0.185], [0.20, 0.26], [0.13, 0.58], [0.22, 0.64], [0.20, 0.68],
+    [0.13, 0.72], [0.205, 0.88], [0.18, 1.02], [0.10, 1.14],
+    [0.05, 1.18], [0.068, 1.24], [0.04, 1.28], [0.0, 1.29],
   ]);
 
   const queenBase = makeLathe([
-    [0.0, 0.0], [0.36, 0.0], [0.37, 0.09], [0.30, 0.17], [0.32, 0.22],
-    [0.21, 0.32], [0.14, 0.78], [0.24, 0.85], [0.16, 0.92], [0.25, 1.16],
-    [0.18, 1.22], [0.12, 1.28], [0.0, 1.32],
+    [0.0, 0.01], [0.36, 0.01], [0.375, 0.065], [0.36, 0.11], [0.285, 0.16],
+    [0.315, 0.205], [0.21, 0.29], [0.14, 0.74], [0.245, 0.81], [0.225, 0.855],
+    [0.15, 0.90], [0.22, 1.08], [0.26, 1.18], [0.18, 1.22],
+    [0.12, 1.28], [0.0, 1.31],
   ]);
 
   const kingBase = makeLathe([
-    [0.0, 0.0], [0.37, 0.0], [0.38, 0.09], [0.31, 0.18], [0.33, 0.23],
-    [0.22, 0.33], [0.15, 0.86], [0.25, 0.93], [0.17, 1.00], [0.24, 1.24],
-    [0.20, 1.30], [0.0, 1.32],
+    [0.0, 0.01], [0.37, 0.01], [0.385, 0.065], [0.37, 0.11], [0.295, 0.165],
+    [0.325, 0.21], [0.22, 0.30], [0.15, 0.82], [0.255, 0.89], [0.235, 0.935],
+    [0.16, 0.98], [0.245, 1.21], [0.21, 1.28], [0.10, 1.31], [0.0, 1.32],
   ]);
 
   const knightBase = makeLathe([
-    [0.0, 0.0], [0.35, 0.0], [0.36, 0.08], [0.29, 0.16], [0.31, 0.21],
-    [0.24, 0.29], [0.0, 0.29],
+    [0.0, 0.01], [0.345, 0.01], [0.36, 0.06], [0.345, 0.10], [0.275, 0.15],
+    [0.30, 0.19], [0.235, 0.27], [0.0, 0.28],
   ]);
 
-  // Extruded horse silhouette for the Knight.
+  // Sculpted Staunton Knight profile with curved neck, brow, and muzzle.
   const horseShape = new THREE.Shape();
-  horseShape.moveTo(-0.18, 0.25);
-  horseShape.quadraticCurveTo(-0.22, 0.65, -0.08, 0.98);
-  horseShape.lineTo(-0.04, 1.15);
-  horseShape.lineTo(0.06, 1.04);
-  horseShape.quadraticCurveTo(0.24, 0.96, 0.30, 0.76);
-  horseShape.lineTo(0.22, 0.66);
-  horseShape.quadraticCurveTo(0.10, 0.72, 0.06, 0.64);
-  horseShape.quadraticCurveTo(0.20, 0.45, 0.18, 0.25);
+  horseShape.moveTo(-0.18, 0.24);
+  horseShape.quadraticCurveTo(-0.24, 0.56, -0.14, 0.88);
+  horseShape.quadraticCurveTo(-0.08, 1.06, -0.02, 1.14);
+  horseShape.lineTo(0.05, 1.05);
+  horseShape.quadraticCurveTo(0.18, 1.02, 0.28, 0.86);
+  horseShape.lineTo(0.32, 0.77);
+  horseShape.quadraticCurveTo(0.27, 0.69, 0.20, 0.68);
+  horseShape.quadraticCurveTo(0.12, 0.74, 0.06, 0.66);
+  horseShape.quadraticCurveTo(0.21, 0.48, 0.19, 0.24);
   horseShape.closePath();
   const horseGeo = new THREE.ExtrudeGeometry(horseShape, {
-    depth: 0.18,
+    depth: 0.15,
     bevelEnabled: true,
-    bevelThickness: 0.045,
-    bevelSize: 0.04,
-    bevelSegments: 3,
+    bevelThickness: 0.065,
+    bevelSize: 0.055,
+    bevelSegments: 6,
   });
-  horseGeo.translate(0, 0, -0.09);
+  horseGeo.translate(0, 0, -0.075);
 
-  return { pawnGeo, rookBase, bishopBase, queenBase, kingBase, knightBase, horseGeo };
+  const earGeo = new THREE.ConeGeometry(0.042, 0.14, 12);
+
+  return {
+    feltGeo,
+    pawnGeo,
+    rookBase,
+    bishopBase,
+    queenBase,
+    kingBase,
+    knightBase,
+    horseGeo,
+    earGeo,
+  };
 }
 
-function createPieceMesh(THREE, geos, symbol, mat) {
+function createPieceMesh(THREE, geos, symbol, mat, feltMat) {
   const group = new THREE.Group();
   const type = symbol.toLowerCase();
   const isWhite = symbol === symbol.toUpperCase();
+
+  const felt = new THREE.Mesh(geos.feltGeo, feltMat);
+  felt.position.y = 0.006;
+  group.add(felt);
 
   const add = (geo, x = 0, y = 0, z = 0, rotY = 0) => {
     const m = new THREE.Mesh(geo, mat);
@@ -664,30 +704,51 @@ function createPieceMesh(THREE, geos, symbol, mat) {
     add(geos.pawnGeo);
   } else if (type === "r") {
     add(geos.rookBase);
-    const merlon = new THREE.BoxGeometry(0.10, 0.10, 0.10);
+    const merlon = new THREE.BoxGeometry(0.095, 0.10, 0.095);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       add(merlon, Math.cos(a) * 0.20, 1.0, Math.sin(a) * 0.20, -a);
     }
   } else if (type === "n") {
     add(geos.knightBase);
-    const head = add(geos.horseGeo);
-    // Face White knights toward -z (rank 8) and Black knights toward +z (rank 1).
-    head.rotation.y = isWhite ? Math.PI / 2 : -Math.PI / 2;
+    const headGroup = new THREE.Group();
+    const head = new THREE.Mesh(geos.horseGeo, mat);
+    head.castShadow = true;
+    head.receiveShadow = true;
+    headGroup.add(head);
+
+    const earL = new THREE.Mesh(geos.earGeo, mat);
+    earL.position.set(-0.02, 1.13, 0.06);
+    earL.rotation.z = 0.18;
+    earL.castShadow = true;
+    headGroup.add(earL);
+
+    const earR = new THREE.Mesh(geos.earGeo, mat);
+    earR.position.set(-0.02, 1.13, -0.06);
+    earR.rotation.z = 0.18;
+    earR.castShadow = true;
+    headGroup.add(earR);
+
+    headGroup.rotation.y = isWhite ? Math.PI / 2 : -Math.PI / 2;
+    group.add(headGroup);
   } else if (type === "b") {
     add(geos.bishopBase);
   } else if (type === "q") {
     add(geos.queenBase);
-    const orb = new THREE.SphereGeometry(0.055, 14, 14);
-    add(orb, 0, 1.36, 0);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      add(new THREE.SphereGeometry(0.036, 10, 10), Math.cos(a) * 0.20, 1.24, Math.sin(a) * 0.20);
+    add(new THREE.SphereGeometry(0.06, 18, 18), 0, 1.36, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      add(
+        new THREE.SphereGeometry(0.033, 12, 12),
+        Math.cos(a) * 0.215,
+        1.22,
+        Math.sin(a) * 0.215
+      );
     }
   } else if (type === "k") {
     add(geos.kingBase);
-    add(new THREE.BoxGeometry(0.08, 0.24, 0.08), 0, 1.42, 0);
-    add(new THREE.BoxGeometry(0.20, 0.075, 0.08), 0, 1.45, 0);
+    add(new THREE.BoxGeometry(0.075, 0.25, 0.075), 0, 1.43, 0);
+    add(new THREE.BoxGeometry(0.21, 0.07, 0.075), 0, 1.46, 0);
   }
 
   return group;
@@ -869,7 +930,7 @@ export default function (component) {
   // -------------------------------------------------------------------------
   // Real Three.js 3D WebGL Renderer
   // -------------------------------------------------------------------------
-  loadThree().then((THREE) => {
+  Promise.all([loadThree(), loadRoomEnv()]).then(([THREE, RoomEnvMod]) => {
     if (!THREE) {
       render2D();
       return;
@@ -887,6 +948,14 @@ export default function (component) {
       renderer.toneMappingExposure = 1.08;
 
       const scene = new THREE.Scene();
+      if (RoomEnvMod && RoomEnvMod.RoomEnvironment) {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(
+          new RoomEnvMod.RoomEnvironment(),
+          0.04
+        ).texture;
+        scene.environmentIntensity = 0.48;
+      }
       const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
 
       // Top-left moody studio lighting matching studio wood photography.
@@ -925,15 +994,28 @@ export default function (component) {
       scene.add(tableMesh);
 
       const geos = buildPieceGeometries(THREE);
-      const whiteMat = new THREE.MeshStandardMaterial({
+      const whiteWoodBump = createWoodTexture(THREE, "#ffffff", "#d0c8be", false);
+      const whiteMat = new THREE.MeshPhysicalMaterial({
         color: 0xe6d3ad,
         roughness: 0.34,
-        metalness: 0.06,
+        metalness: 0.04,
+        clearcoat: 0.38,
+        clearcoatRoughness: 0.28,
+        bumpMap: whiteWoodBump,
+        bumpScale: 0.008,
       });
-      const blackMat = new THREE.MeshStandardMaterial({
+      const blackMat = new THREE.MeshPhysicalMaterial({
         color: 0x453533,
         roughness: 0.38,
-        metalness: 0.08,
+        metalness: 0.05,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.30,
+        bumpMap: whiteWoodBump,
+        bumpScale: 0.008,
+      });
+      const feltMat = new THREE.MeshStandardMaterial({
+        color: 0x1b4332,
+        roughness: 0.95,
       });
 
       const boardGroup = new THREE.Group();
@@ -1134,7 +1216,7 @@ export default function (component) {
         pieceMeshes = {};
         for (const [sq, sym] of Object.entries(d.squares)) {
           const isWhite = sym === sym.toUpperCase();
-          const mesh = createPieceMesh(THREE, geos, sym, isWhite ? whiteMat : blackMat);
+          const mesh = createPieceMesh(THREE, geos, sym, isWhite ? whiteMat : blackMat, feltMat);
           const { file, rank } = sqToGrid(sq);
           const pos = gridToWorld(file, rank);
           mesh.position.set(pos.x, 0, pos.z);
@@ -1148,7 +1230,7 @@ export default function (component) {
         const placeCapturedRow = (list, sideSign) => {
           list.forEach((sym, idx) => {
             const isWhite = sym === sym.toUpperCase();
-            const mesh = createPieceMesh(THREE, geos, sym, isWhite ? whiteMat : blackMat);
+            const mesh = createPieceMesh(THREE, geos, sym, isWhite ? whiteMat : blackMat, feltMat);
             const colOffset = Math.floor(idx / 8) * 0.72;
             const rowIdx = idx % 8;
             const x = sideSign * (5.45 + colOffset);
