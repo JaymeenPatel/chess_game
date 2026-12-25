@@ -374,19 +374,30 @@ def render_player_bar(
     advantage: int,
     is_active: bool,
     clock_text: str,
+    low_time: bool = False,
 ) -> None:
-    """Render a sleek Chess.com-style player strip above or below the board."""
+    """Render a sleek player strip with a bold, easy-to-read countdown clock."""
     glyph = "♔" if is_white else "♚"
     adv_text = f"  (+{advantage})" if advantage > 0 else ""
     dot = "● " if is_active else ""
+
+    if clock_text == "∞":
+        clock_md = f"#### {clock_text}"
+    elif is_active and low_time:
+        clock_md = f"### :red[⏱ {clock_text}]"
+    elif is_active:
+        clock_md = f"### :green[⏱ {clock_text}]"
+    else:
+        clock_md = f"### {clock_text}"
+
     with st.container(border=True):
-        c_name, c_cap, c_clk = st.columns([2, 2, 1], vertical_alignment="center")
+        c_name, c_cap, c_clk = st.columns([1.8, 1.7, 1.3], vertical_alignment="center")
         with c_name:
             st.markdown(f"**{dot}{glyph} {name}**{adv_text}")
         with c_cap:
             st.caption(captures)
         with c_clk:
-            st.markdown(f"`{clock_text}`", text_alignment="right")
+            st.markdown(clock_md, text_alignment="right")
 
 
 @st.fragment(run_every=1)
@@ -411,6 +422,7 @@ def render_live_player_bar(is_white: bool) -> None:
             advantage=max(0, advantage),
             is_active=game_active and board.turn == chess.WHITE,
             clock_text=clock_text,
+            low_time=is_timed and st.session_state.white_time < 30,
         )
     else:
         clock_text = "∞" if not is_timed else format_clock(st.session_state.black_time)
@@ -421,6 +433,7 @@ def render_live_player_bar(is_white: bool) -> None:
             advantage=max(0, -advantage),
             is_active=game_active and board.turn == chess.BLACK,
             clock_text=clock_text,
+            low_time=is_timed and st.session_state.black_time < 30,
         )
 
 
@@ -479,7 +492,7 @@ with hdr_left:
 with hdr_right:
     st.badge(detect_opening(board), icon=":material/menu_book:", color="gray")
 
-board_col, panel_col = st.columns([2.05, 1], gap="large", vertical_alignment="top")
+panel_col, board_col = st.columns([1, 2.05], gap="large", vertical_alignment="top")
 
 with panel_col:
     with st.container(border=True, key="status_card"):
