@@ -57,7 +57,7 @@ def init_state() -> None:
         "black_name": "Player 2",
         "human_color": "White",
         "bot_difficulty": "Medium",
-        "board_theme": "Royal marble",
+        "board_theme": "Studio wood",
         "is_3d": True,
         "board_size": 540,
         "flipped": False,
@@ -280,7 +280,7 @@ def render_status(board: chess.Board) -> None:
 
 def apply_ui_theme(theme_name: str) -> None:
     """Apply matching page background and accent styling for the active board theme."""
-    cfg = BOARD_THEMES.get(theme_name, BOARD_THEMES["Royal marble"])
+    cfg = BOARD_THEMES.get(theme_name, BOARD_THEMES["Studio wood"])
     is_dark = st.context.theme.type == "dark"
     bg = cfg["uiBgDark"] if is_dark else cfg["uiBgLight"]
     card = cfg["uiCardDark"] if is_dark else cfg["uiCardLight"]
@@ -319,7 +319,7 @@ st.set_page_config(
 
 init_state()
 board: chess.Board = st.session_state.board
-active_theme = st.session_state.board_theme or "Royal marble"
+active_theme = st.session_state.board_theme or "Studio wood"
 apply_ui_theme(active_theme)
 
 with st.sidebar:
@@ -469,7 +469,7 @@ with panel_col:
             options=list(BOARD_THEMES.keys()),
             key="board_theme",
         )
-        or "Royal marble"
+        or "Studio wood"
     )
 
     with st.expander("Move history", icon=":material/history:", expanded=False):

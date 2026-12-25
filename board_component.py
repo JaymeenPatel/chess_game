@@ -19,6 +19,32 @@ import streamlit as st
 ASSETS_DIR = Path(__file__).parent / "assets"
 
 BOARD_THEMES: dict[str, dict[str, Any]] = {
+    "Studio wood": {
+        "light": "#d8be98",
+        "dark": "#6d482f",
+        "grainLight": "#bfa074",
+        "grainDark": "#4b2f1c",
+        "lastLight": "#dfc97a",
+        "lastDark": "#8f7438",
+        "frame": "#5b3c27",
+        "frameBorder": "#3b2517",
+        "frameDepth": "#24160d",
+        "dot": "rgba(255, 245, 230, 0.42)",
+        "accent": "#c2783e",
+        "boardFile": "wood3.jpg",
+        "surfaceMode": "wood",
+        "studioBg": "radial-gradient(circle at 22% 18%, #3c3c3f 0%, #1c1c1e 55%, #111113 100%)",
+        "tableColor": "#1d1d1f",
+        "whitePiece": "#d6b384",
+        "blackPiece": "#352620",
+        "pieceRoughness": 0.42,
+        "pieceMetalness": 0.04,
+        "uiAccent": "#7c4a27",
+        "uiBgLight": "#f6f2ec",
+        "uiCardLight": "#ece5db",
+        "uiBgDark": "#161514",
+        "uiCardDark": "#221f1c",
+    },
     "Royal marble": {
         "light": "#e7efe0",
         "dark": "#8ca199",
@@ -436,6 +462,36 @@ function gridToWorld(file, rank) {
   return { x: file - 3.5, z: 3.5 - rank };
 }
 
+// Create procedural wood-grain texture for maple/walnut tiles and frame.
+function createWoodTexture(THREE, baseHex, grainHex, horizontal = false) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = grainHex;
+  for (let i = 0; i < 95; i++) {
+    ctx.globalAlpha = 0.06 + Math.random() * 0.14;
+    ctx.lineWidth = 0.8 + Math.random() * 2.2;
+    ctx.beginPath();
+    const pos = Math.random() * 256;
+    if (horizontal) {
+      ctx.moveTo(0, pos);
+      ctx.bezierCurveTo(85, pos + (Math.random() - 0.5) * 10, 170, pos + (Math.random() - 0.5) * 10, 256, pos + (Math.random() - 0.5) * 6);
+    } else {
+      ctx.moveTo(pos, 0);
+      ctx.bezierCurveTo(pos + (Math.random() - 0.5) * 10, 85, pos + (Math.random() - 0.5) * 10, 170, pos + (Math.random() - 0.5) * 6, 256);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // Create procedural marble/stone canvas texture for authentic beveled tiles.
 function createMarbleTexture(THREE, hex, isLight) {
   const c = document.createElement("canvas");
@@ -804,15 +860,15 @@ export default function (component) {
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
 
-      // Studio lighting for crisp highlights and soft board shadows.
-      scene.add(new THREE.HemisphereLight(0xfffaf0, 0x1c3022, 0.95));
-      const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.0);
-      keyLight.position.set(5.5, 11.5, 6.5);
+      // Top-left moody studio lighting matching studio wood photography.
+      scene.add(new THREE.HemisphereLight(0xfff4e6, 0x161618, 0.72));
+      const keyLight = new THREE.DirectionalLight(0xfff0db, 2.35);
+      keyLight.position.set(-7.5, 11.2, 5.5);
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(2048, 2048);
       keyLight.shadow.camera.near = 2;
-      keyLight.shadow.camera.far = 26;
-      const d = 6.2;
+      keyLight.shadow.camera.far = 28;
+      const d = 8.2;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
@@ -820,9 +876,24 @@ export default function (component) {
       keyLight.shadow.bias = -0.0005;
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.55);
-      rimLight.position.set(-6, 6, -6);
+      const rimLight = new THREE.DirectionalLight(0xcbd5e1, 0.32);
+      rimLight.position.set(7, 5, -5);
       scene.add(rimLight);
+
+      // Matte dark studio table beneath the board and captured pieces.
+      const tableMat = new THREE.MeshStandardMaterial({
+        color: 0x1d1d1f,
+        roughness: 0.92,
+        metalness: 0.02,
+      });
+      const tableMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(40, 40),
+        tableMat
+      );
+      tableMesh.rotation.x = -Math.PI / 2;
+      tableMesh.position.y = -0.39;
+      tableMesh.receiveShadow = true;
+      scene.add(tableMesh);
 
       const geos = buildPieceGeometries(THREE);
       const whiteMat = new THREE.MeshStandardMaterial({
@@ -865,6 +936,8 @@ export default function (component) {
       boardGroup.add(overlayGroup);
       const pieceGroup = new THREE.Group();
       boardGroup.add(pieceGroup);
+      const capturedGroup = new THREE.Group();
+      boardGroup.add(capturedGroup);
 
       const raycaster = new THREE.Raycaster();
       const pointer = new THREE.Vector2();
@@ -892,7 +965,11 @@ export default function (component) {
         if (themeKey === key) return;
         themeKey = key;
 
-        webglShell.style.background = `radial-gradient(circle at 50% 35%, ${d.theme.frame} 0%, ${d.theme.frameDepth} 100%)`;
+        webglShell.style.background =
+          d.theme.studioBg ||
+          `radial-gradient(circle at 50% 35%, ${d.theme.frame} 0%, ${d.theme.frameDepth} 100%)`;
+
+        tableMat.color.set(d.theme.tableColor || "#1a1a1c");
 
         // Update 3D piece colors and finish to match the selected board theme.
         whiteMat.color.set(d.theme.whitePiece || "#e6d3ad");
@@ -902,63 +979,76 @@ export default function (component) {
         whiteMat.metalness = d.theme.pieceMetalness ?? 0.06;
         blackMat.metalness = d.theme.pieceMetalness ?? 0.06;
 
-        const lightTex = createMarbleTexture(THREE, d.theme.light, true);
-        const darkTex = createMarbleTexture(THREE, d.theme.dark, false);
+        const isWood = d.theme.surfaceMode === "wood";
+        const lightTex = isWood
+          ? createWoodTexture(THREE, d.theme.light, d.theme.grainLight || "#b89668", false)
+          : createMarbleTexture(THREE, d.theme.light, true);
+        const darkTex = isWood
+          ? createWoodTexture(THREE, d.theme.dark, d.theme.grainDark || "#4a2e1b", false)
+          : createMarbleTexture(THREE, d.theme.dark, false);
         for (let f = 0; f < 8; f++) {
           for (let r = 0; r < 8; r++) {
             const sq = `${FILES[f]}${r + 1}`;
             const isLight = (f + r) % 2 === 1;
             const mat = tiles[sq].material;
             mat.map = isLight ? lightTex : darkTex;
+            mat.roughness = isWood ? 0.56 : 0.42;
             mat.needsUpdate = true;
           }
         }
 
-        // Rebuild outer border slab & coordinate labels.
+        // Rebuild outer border slab & coordinate labels (clean wood rim for Studio wood).
         borderGroup.clear();
+        const baseMat = isWood
+          ? new THREE.MeshStandardMaterial({
+              map: createWoodTexture(THREE, d.theme.frame, d.theme.frameDepth, true),
+              roughness: 0.62,
+            })
+          : new THREE.MeshStandardMaterial({ color: d.theme.frameDepth, roughness: 0.65 });
         const baseSlab = new THREE.Mesh(
-          new THREE.BoxGeometry(9.05, 0.34, 9.05),
-          new THREE.MeshStandardMaterial({ color: d.theme.frameDepth, roughness: 0.65 })
+          new THREE.BoxGeometry(9.3, 0.38, 9.3),
+          baseMat
         );
-        baseSlab.position.set(0, -0.22, 0);
+        baseSlab.position.set(0, -0.20, 0);
+        baseSlab.castShadow = true;
         baseSlab.receiveShadow = true;
         borderGroup.add(baseSlab);
 
-        const rimGeo = new THREE.BoxGeometry(1.0, 0.22, 0.52);
-        for (let i = 0; i < 8; i++) {
-          const pos = i - 3.5;
-          const fileLbl = FILES[i];
-          const rankLbl = String(i + 1);
-          // Bottom & top file borders
-          const fBot = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({
-            map: createCoordTexture(THREE, d.theme.frame, fileLbl, d.flipped),
-            roughness: 0.55,
-          }));
-          fBot.position.set(pos, -0.09, 4.26);
-          borderGroup.add(fBot);
+        if (!isWood) {
+          const rimGeo = new THREE.BoxGeometry(1.0, 0.22, 0.52);
+          for (let i = 0; i < 8; i++) {
+            const pos = i - 3.5;
+            const fileLbl = FILES[i];
+            const rankLbl = String(i + 1);
+            const fBot = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({
+              map: createCoordTexture(THREE, d.theme.frame, fileLbl, d.flipped),
+              roughness: 0.55,
+            }));
+            fBot.position.set(pos, -0.09, 4.26);
+            borderGroup.add(fBot);
 
-          const fTop = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({
-            map: createCoordTexture(THREE, d.theme.frame, fileLbl, d.flipped),
-            roughness: 0.55,
-          }));
-          fTop.position.set(pos, -0.09, -4.26);
-          borderGroup.add(fTop);
+            const fTop = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({
+              map: createCoordTexture(THREE, d.theme.frame, fileLbl, d.flipped),
+              roughness: 0.55,
+            }));
+            fTop.position.set(pos, -0.09, -4.26);
+            borderGroup.add(fTop);
 
-          // Left & right rank borders
-          const rSideGeo = new THREE.BoxGeometry(0.52, 0.22, 1.0);
-          const rLeft = new THREE.Mesh(rSideGeo, new THREE.MeshStandardMaterial({
-            map: createCoordTexture(THREE, d.theme.frame, rankLbl, d.flipped),
-            roughness: 0.55,
-          }));
-          rLeft.position.set(-4.26, -0.09, 3.5 - i);
-          borderGroup.add(rLeft);
+            const rSideGeo = new THREE.BoxGeometry(0.52, 0.22, 1.0);
+            const rLeft = new THREE.Mesh(rSideGeo, new THREE.MeshStandardMaterial({
+              map: createCoordTexture(THREE, d.theme.frame, rankLbl, d.flipped),
+              roughness: 0.55,
+            }));
+            rLeft.position.set(-4.26, -0.09, 3.5 - i);
+            borderGroup.add(rLeft);
 
-          const rRight = new THREE.Mesh(rSideGeo, new THREE.MeshStandardMaterial({
-            map: createCoordTexture(THREE, d.theme.frame, rankLbl, d.flipped),
-            roughness: 0.55,
-          }));
-          rRight.position.set(4.26, -0.09, 3.5 - i);
-          borderGroup.add(rRight);
+            const rRight = new THREE.Mesh(rSideGeo, new THREE.MeshStandardMaterial({
+              map: createCoordTexture(THREE, d.theme.frame, rankLbl, d.flipped),
+              roughness: 0.55,
+            }));
+            rRight.position.set(4.26, -0.09, 3.5 - i);
+            borderGroup.add(rRight);
+          }
         }
       };
 
@@ -1020,6 +1110,24 @@ export default function (component) {
           pieceMeshes[sq] = mesh;
         }
 
+        // Render captured pieces neatly on the dark studio table beside the board.
+        capturedGroup.clear();
+        const placeCapturedRow = (list, sideSign) => {
+          list.forEach((sym, idx) => {
+            const isWhite = sym === sym.toUpperCase();
+            const mesh = createPieceMesh(THREE, geos, sym, isWhite ? whiteMat : blackMat);
+            const colOffset = Math.floor(idx / 8) * 0.72;
+            const rowIdx = idx % 8;
+            const x = sideSign * (5.45 + colOffset);
+            const z = (rowIdx - 3.5) * 0.88;
+            mesh.position.set(x, -0.39, z);
+            capturedGroup.add(mesh);
+          });
+        };
+        const leftSign = d.flipped ? 1 : -1;
+        placeCapturedRow(d.captured_white || [], leftSign);
+        placeCapturedRow(d.captured_black || [], -leftSign);
+
         if (animateMove && d.last_move && pieceMeshes[d.last_move.to]) {
           const fromPos = gridToWorld(...Object.values(sqToGrid(d.last_move.from)));
           const toPos = gridToWorld(...Object.values(sqToGrid(d.last_move.to)));
@@ -1041,11 +1149,11 @@ export default function (component) {
         if (flippedCache === flipped) return;
         flippedCache = flipped;
         if (flipped) {
-          camera.position.set(0, 9.8, -9.2);
+          camera.position.set(0, 10.6, -10.0);
         } else {
-          camera.position.set(0, 9.8, 9.2);
+          camera.position.set(0, 10.6, 10.0);
         }
-        camera.lookAt(0, 0.25, 0);
+        camera.lookAt(0, 0.15, 0);
       };
 
       const setPointer = (e) => {
@@ -1217,6 +1325,27 @@ _CHESS_BOARD_COMPONENT = st.components.v2.component(
 )
 
 
+def _captured_symbols(board: chess.Board) -> tuple[list[str], list[str]]:
+    """Return captured white piece symbols and captured black piece symbols."""
+    start_counts = {
+        chess.QUEEN: 1,
+        chess.ROOK: 2,
+        chess.BISHOP: 2,
+        chess.KNIGHT: 2,
+        chess.PAWN: 8,
+    }
+    captured_white: list[str] = []
+    captured_black: list[str] = []
+    for ptype, start in start_counts.items():
+        w_missing = max(0, start - len(board.pieces(ptype, chess.WHITE)))
+        b_missing = max(0, start - len(board.pieces(ptype, chess.BLACK)))
+        sym_w = chess.Piece(ptype, chess.WHITE).symbol()
+        sym_b = chess.Piece(ptype, chess.BLACK).symbol()
+        captured_white.extend([sym_w] * w_missing)
+        captured_black.extend([sym_b] * b_missing)
+    return captured_white, captured_black
+
+
 def _serialize_board(
     board: chess.Board,
     *,
@@ -1255,9 +1384,13 @@ def _serialize_board(
         if king_sq is not None:
             check_sq = chess.square_name(king_sq)
 
+    captured_white, captured_black = _captured_symbols(board)
+
     return {
         "fen": board.fen(),
         "squares": squares,
+        "captured_white": captured_white,
+        "captured_black": captured_black,
         "legal_moves": legal_moves,
         "promotion_moves": sorted(promotion_moves),
         "turn": "w" if board.turn == chess.WHITE else "b",
@@ -1267,7 +1400,7 @@ def _serialize_board(
         "last_move": last_move,
         "check_sq": check_sq,
         "game_over": board.is_game_over(),
-        "theme": BOARD_THEMES.get(theme, BOARD_THEMES["Royal marble"]),
+        "theme": BOARD_THEMES.get(theme, BOARD_THEMES["Studio wood"]),
         "board_texture": BOARD_TEXTURES.get(theme, ""),
         "pieces_svg": PIECE_SVGS,
     }
@@ -1277,7 +1410,7 @@ def render_chess_board(
     board: chess.Board,
     *,
     flipped: bool = False,
-    theme: str = "Royal marble",
+    theme: str = "Studio wood",
     is_3d: bool = True,
     board_size: int = 540,
     key: str = "chess_board",
